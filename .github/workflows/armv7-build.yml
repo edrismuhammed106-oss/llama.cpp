@@ -1,1 +1,66 @@
 
+name: EDRIS Local Coder - ARMv7 Build
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/armv7-build.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Checkout llama.cpp
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android NDK
+        run: |
+          sdkmanager "ndk;27.2.12479018"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> $GITHUB_ENV
+
+      - name: Configure ARMv7 build
+        run: |
+          cmake -S . -B build-armv7 \
+            -DCMAKE_TOOLCHAIN_FILE=$ANDROID_HOME/ndk/27.2.12479018/build/cmake/android.toolchain.cmake \
+            -DANDROID_ABI=armeabi-v7a \
+            -DANDROID_PLATFORM=android-24 \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DGGML_NATIVE=OFF \
+            -DGGML_OPENMP=OFF \
+            -DLLAMA_BUILD_TESTS=OFF \
+            -DLLAMA_BUILD_EXAMPLES=ON \
+            -DLLAMA_BUILD_SERVER=ON \
+            -DLLAMA_CURL=OFF \
+            -DBUILD_SHARED_LIBS=OFF
+
+      - name: Compile
+        run: |
+          cmake --build build-armv7 \
+            --config Release \
+            --target llama-cli llama-server \
+            -j2
+
+      - name: Package binaries
+        run: |
+          mkdir -p dist
+          cp build-armv7/bin/llama-cli dist/
+          cp build-armv7/bin/llama-server dist/
+          file dist/*
+
+      - name: Upload ARMv7 binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: EDRIS-Local-Coder-ARMv7
+          path: dist/
+          retention-days: 30
+
